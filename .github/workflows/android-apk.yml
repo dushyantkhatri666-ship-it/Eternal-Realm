@@ -22,7 +22,7 @@ jobs:
         run: |
           set -euo pipefail
           apt-get update
-          apt-get install -y openjdk-17-jdk unzip wget python3-trimesh python3-numpy
+          apt-get install -y openjdk-17-jdk unzip wget python3-venv python3-pip
           export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
           mkdir -p "$HOME/.local/share/godot/export_templates/4.4.1.stable"
           wget -q https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_export_templates.tpz -O /tmp/godot-templates.tpz
@@ -55,7 +55,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 tools/generate_aether.py
+          python3 -m venv /tmp/aether-venv
+          /tmp/aether-venv/bin/pip install --no-cache-dir trimesh numpy
+          /tmp/aether-venv/bin/python tools/generate_aether.py
           test -s assets/Aether.glb
 
       - name: Import project and validate scripts
