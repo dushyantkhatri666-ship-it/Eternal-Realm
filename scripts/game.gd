@@ -20,6 +20,10 @@ var hud_label: Label
 var message_label: Label
 var quest_label: Label
 var touch_joystick: VirtualJoystick
+var sword_pivot: Node3D
+var settings_panel: PanelContainer
+var camera_sensitivity := 0.0022
+var move_sensitivity := 0.78
 
 class VirtualJoystick extends Control:
 	signal moved(value: Vector2)
@@ -65,6 +69,7 @@ class VirtualJoystick extends Control:
 		draw_arc(center + value * 48.0, 27.0, 0.0, TAU, 48, Color(0.8,0.94,1.0), 3.0, true)
 
 func _ready() -> void:
+	_load_settings()
 	_setup_input()
 	_build_world()
 	_build_player()
@@ -199,6 +204,7 @@ func _build_world() -> void:
 		var side := -1.0 if i%2==0 else 1.0
 		var x := side*(9.0+float(i%3)*3.0)
 		var z := -8.0-float(i)*8.5
+		_add_house_collision(Vector3(x,0,z),Vector3(5.4,2.7,5.0))
 		_box(self,Vector3(x,1.35,z),Vector3(5.4,2.7,5.0),Color(0.58,0.43,0.29))
 		_box(self,Vector3(x,2.95,z),Vector3(6.1,0.45,5.8),Color(0.08,0.20,0.38),Vector3(0,0,0))
 		_box(self,Vector3(x,1.2,z-2.56),Vector3(1.0,1.8,0.12),Color(0.18,0.11,0.08))
@@ -256,6 +262,7 @@ func _build_player() -> void:
 		var hero := model.instantiate()
 		hero.name = "Aether_Original_3D_Model"
 		player.add_child(hero)
+		hero.rotation.y = PI
 	else:
 		_sphere(player,Vector3(0,1.5,0),Vector3(0.45,0.8,0.35),Color(0.08,0.25,0.55))
 
@@ -269,6 +276,7 @@ func _build_player() -> void:
 	camera.current = true
 	camera_pivot.add_child(camera)
 	camera_pivot.rotation.y = 0.0
+	_build_sword()
 
 func _spawn_enemy(pos: Vector3, boss := false) -> void:
 	var enemy := CharacterBody3D.new()
@@ -351,6 +359,7 @@ func _build_hud() -> void:
 	_add_action_button(controls,"DODGE",Vector2(-220,-94),Color(0.12,0.45,0.58),"dodge")
 	_add_action_button(controls,"JUMP",Vector2(-112,-220),Color(0.10,0.48,0.40),"jump")
 	_add_action_button(controls,"RUN",Vector2(-326,-112),Color(0.24,0.30,0.42),"run")
+	_build_settings(layer)
 
 func _add_action_button(parent: Control, caption: String, offset: Vector2, color: Color, action: String) -> void:
 	var button := Button.new()
@@ -377,8 +386,8 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventScreenDrag:
 		var width := get_viewport().get_visible_rect().size.x
 		if event.position.x > width*0.38:
-			camera_pivot.rotation.y -= event.relative.x*0.008
-			camera.rotation.x = clampf(camera.rotation.x-event.relative.y*0.004,-0.65,-0.08)
+			camera_pivot.rotation.y -= event.relative.x*camera_sensitivity
+			camera.rotation.x = clampf(camera.rotation.x-event.relative.y*camera_sensitivity*0.55,-0.65,-0.08)
 	elif event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
 		camera_pivot.rotation.y -= event.relative.x*0.008
 		camera.rotation.x = clampf(camera.rotation.x-event.relative.y*0.004,-0.65,-0.08)
@@ -388,7 +397,7 @@ func _physics_process(delta: float) -> void:
 	magic_cooldown=maxf(0.0,magic_cooldown-delta)
 	dodge_cooldown=maxf(0.0,dodge_cooldown-delta)
 	var keys := Vector2(Input.get_action_strength("move_right")-Input.get_action_strength("move_left"),Input.get_action_strength("move_back")-Input.get_action_strength("move_forward"))
-	var input_dir := Vector2(move_touch.x+keys.x,move_touch.y+keys.y)
+	var input_dir := Vector2(move_touch.x*move_sensitivity+keys.x,move_touch.y*move_sensitivity+keys.y)
 	if input_dir.length()>1.0:
 		input_dir=input_dir.normalized()
 	var forward := -camera_pivot.global_basis.z
@@ -425,6 +434,7 @@ func _physics_process(delta: float) -> void:
 
 func _sword_attack() -> void:
 	attack_cooldown=0.55
+	_play_sword_swing()
 	var target := _nearest_enemy(ATTACK_RANGE)
 	if target:
 		_damage_enemy(target,35)
@@ -457,6 +467,7 @@ func _nearest_enemy(max_distance: float) -> CharacterBody3D:
 func _damage_enemy(enemy: CharacterBody3D, amount: int) -> void:
 	var hp: int=int(enemy.get_meta("hp"))-amount
 	enemy.set_meta("hp",hp)
+	_enemy_hit_effect(enemy)
 	if hp<=0:
 		var boss: bool=bool(enemy.get_meta("boss"))
 		enemies.erase(enemy)
@@ -481,7 +492,7 @@ func _update_enemies(delta: float) -> void:
 		var distance := enemy.global_position.distance_to(player.global_position)
 		if distance<16.0 and distance>1.8:
 			var dir := (player.global_position-enemy.global_position).normalized()
-			enemy.velocity.x=dir.x*(2.2 if not enemy.get_meta("boss") else 2.8)
+			enemy.velocity.x=dir.x*(1.65 if not enemy.get_meta("boss") else 2.0)
 			enemy.velocity.z=dir.z*(2.2 if not enemy.get_meta("boss") else 2.8)
 			enemy.rotation.y=atan2(-dir.x,-dir.z)
 		else:
@@ -504,3 +515,158 @@ func _update_enemies(delta: float) -> void:
 func _update_hud() -> void:
 	if is_instance_valid(hud_label):
 		hud_label.text="AETHER  •  LEVEL %d\nHP  %d / 100\nMP  %d / 100\nXP  %d  •  ENEMIES %d" % [level,health,mana,xp,enemies.size()]
+
+
+func _add_house_collision(pos: Vector3, dimensions: Vector3) -> void:
+	var body := StaticBody3D.new()
+	body.name = "HouseSolidCollision"
+	body.position = pos
+	add_child(body)
+	var shape_node := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = dimensions
+	shape_node.shape = shape
+	shape_node.position.y = dimensions.y * 0.5
+	body.add_child(shape_node)
+
+func _build_sword() -> void:
+	sword_pivot = Node3D.new()
+	sword_pivot.name = "AzureSwordPivot"
+	sword_pivot.position = Vector3(0.48,1.25,-0.22)
+	player.add_child(sword_pivot)
+	var grip := _cylinder(sword_pivot,Vector3(0,0.0,0),0.055,0.34,Color(0.08,0.10,0.18))
+	grip.rotation_degrees.z = 90
+	_box(sword_pivot,Vector3(0,0.20,0),Vector3(0.38,0.07,0.09),Color(0.72,0.82,0.96))
+	var blade := _box(sword_pivot,Vector3(0,0.83,0),Vector3(0.14,1.15,0.055),Color(0.30,0.82,1.0))
+	var blade_mat := _mat(Color(0.30,0.82,1.0),0.8,0.16)
+	blade_mat.emission_enabled = true
+	blade_mat.emission = Color(0.05,0.42,1.0)
+	blade_mat.emission_energy_multiplier = 1.8
+	blade.material_override = blade_mat
+	_box(sword_pivot,Vector3(0,1.38,0),Vector3(0.22,0.10,0.075),Color(0.80,0.90,1.0))
+
+func _play_sword_swing() -> void:
+	if not is_instance_valid(sword_pivot):
+		return
+	var swing := create_tween()
+	swing.tween_property(sword_pivot,"rotation:z",-1.25,0.08).from(0.75)
+	swing.tween_property(sword_pivot,"rotation:z",0.95,0.16)
+	swing.tween_property(sword_pivot,"rotation:z",0.0,0.12)
+	var slash := MeshInstance3D.new()
+	var slash_mesh := SphereMesh.new()
+	slash_mesh.radius = 1.0
+	slash_mesh.height = 0.16
+	slash.mesh = slash_mesh
+	slash.scale = Vector3(1.35,0.07,0.12)
+	slash.position = Vector3(0,1.45,-1.0)
+	slash.rotation_degrees.z = -28
+	var glow := StandardMaterial3D.new()
+	glow.albedo_color = Color(0.25,0.78,1.0,0.88)
+	glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.emission_enabled = true
+	glow.emission = Color(0.10,0.55,1.0)
+	glow.emission_energy_multiplier = 3.0
+	slash.material_override = glow
+	player.add_child(slash)
+	var fade := create_tween()
+	fade.tween_property(slash,"scale",Vector3(1.8,0.015,0.06),0.22)
+	fade.tween_callback(slash.queue_free)
+
+func _enemy_hit_effect(enemy: CharacterBody3D) -> void:
+	enemy.velocity += (enemy.global_position-player.global_position).normalized()*3.5
+	for child in enemy.get_children():
+		if child is MeshInstance3D:
+			var mesh := child as MeshInstance3D
+			var original = mesh.material_override
+			var flash := StandardMaterial3D.new()
+			flash.albedo_color = Color(1.0,0.72,0.48)
+			flash.emission_enabled = true
+			flash.emission = Color(1.0,0.18,0.04)
+			flash.emission_energy_multiplier = 2.2
+			mesh.material_override = flash
+			get_tree().create_timer(0.13).timeout.connect(func():
+				if is_instance_valid(mesh):
+					mesh.material_override = original
+			)
+
+func _build_settings(layer: CanvasLayer) -> void:
+	var open_button := Button.new()
+	open_button.text = "⚙"
+	open_button.position = Vector2(-72,18)
+	open_button.anchor_left = 1.0
+	open_button.anchor_right = 1.0
+	open_button.size = Vector2(54,52)
+	open_button.add_theme_font_size_override("font_size",25)
+	layer.add_child(open_button)
+	settings_panel = PanelContainer.new()
+	settings_panel.position = Vector2(-300,82)
+	settings_panel.anchor_left = 1.0
+	settings_panel.anchor_right = 1.0
+	settings_panel.size = Vector2(282,220)
+	settings_panel.visible = false
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.015,0.035,0.09,0.96)
+	style.border_color = Color(0.22,0.65,1.0)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(14)
+	settings_panel.add_theme_stylebox_override("panel",style)
+	layer.add_child(settings_panel)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation",8)
+	settings_panel.add_child(col)
+	var heading := Label.new()
+	heading.text = "GAME SETTINGS"
+	heading.add_theme_font_size_override("font_size",18)
+	col.add_child(heading)
+	var cam_label := Label.new()
+	cam_label.text = "Camera sensitivity"
+	col.add_child(cam_label)
+	var cam_slider := HSlider.new()
+	cam_slider.min_value = 0.0005
+	cam_slider.max_value = 0.006
+	cam_slider.step = 0.0001
+	cam_slider.value = camera_sensitivity
+	cam_slider.value_changed.connect(func(v: float):
+		camera_sensitivity = v
+		cam_label.text = "Camera sensitivity: %.0f%%" % (v/0.006*100.0)
+		_save_settings()
+	)
+	col.add_child(cam_slider)
+	var move_label := Label.new()
+	move_label.text = "Joystick sensitivity"
+	col.add_child(move_label)
+	var move_slider := HSlider.new()
+	move_slider.min_value = 0.35
+	move_slider.max_value = 1.35
+	move_slider.step = 0.05
+	move_slider.value = move_sensitivity
+	move_slider.value_changed.connect(func(v: float):
+		move_sensitivity = v
+		move_label.text = "Joystick sensitivity: %.0f%%" % (v*100.0)
+		_save_settings()
+	)
+	col.add_child(move_slider)
+	var reset := Button.new()
+	reset.text = "Reset settings"
+	reset.pressed.connect(func():
+		camera_sensitivity = 0.0022
+		move_sensitivity = 0.78
+		cam_slider.value = camera_sensitivity
+		move_slider.value = move_sensitivity
+		_save_settings()
+	)
+	col.add_child(reset)
+	open_button.pressed.connect(func(): settings_panel.visible = not settings_panel.visible)
+
+func _load_settings() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load("user://settings.cfg") == OK:
+		camera_sensitivity = clampf(float(cfg.get_value("controls","camera",0.0022)),0.0005,0.006)
+		move_sensitivity = clampf(float(cfg.get_value("controls","joystick",0.78)),0.35,1.35)
+
+func _save_settings() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("controls","camera",camera_sensitivity)
+	cfg.set_value("controls","joystick",move_sensitivity)
+	cfg.save("user://settings.cfg")
