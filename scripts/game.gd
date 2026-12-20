@@ -1,7 +1,7 @@
 extends Node3D
 
-const SPEED := 6.0
-const RUN_SPEED := 9.0
+const SPEED := 4.2
+const RUN_SPEED := 6.2
 const ATTACK_RANGE := 3.4
 
 var player: CharacterBody3D
@@ -411,8 +411,8 @@ func _physics_process(delta: float) -> void:
 	var speed := RUN_SPEED if Input.is_action_pressed("run") else SPEED
 	if Input.is_action_just_pressed("dodge") and dodge_cooldown<=0.0 and direction.length()>0.1:
 		dodge_cooldown=1.0
-		player.velocity.x=direction.x*15.0
-		player.velocity.z=direction.z*15.0
+		player.velocity.x=direction.x*10.0
+		player.velocity.z=direction.z*10.0
 	elif direction.length()>0.05:
 		player.velocity.x=direction.x*speed
 		player.velocity.z=direction.z*speed
@@ -462,7 +462,9 @@ func _nearest_enemy(max_distance: float) -> CharacterBody3D:
 	for enemy in enemies:
 		if is_instance_valid(enemy):
 			var distance := player.global_position.distance_to(enemy.global_position)
-			if distance<best_distance:
+			var to_enemy := (enemy.global_position-player.global_position).normalized()
+			var facing_dot := (-player.global_basis.z).dot(to_enemy)
+			if distance<best_distance and facing_dot>-0.15:
 				best_distance=distance
 				best=enemy
 	return best
