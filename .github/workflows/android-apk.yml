@@ -22,7 +22,7 @@ jobs:
         run: |
           set -euo pipefail
           apt-get update
-          apt-get install -y openjdk-17-jdk unzip wget
+          apt-get install -y openjdk-17-jdk unzip wget python3-pip
           export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
           mkdir -p "$HOME/.local/share/godot/export_templates/4.4.1.stable"
           wget -q https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_export_templates.tpz -O /tmp/godot-templates.tpz
@@ -50,6 +50,14 @@ jobs:
           EOF
           echo "Configured Godot Android SDK: $SDK_ROOT"
           echo "Configured Godot Java SDK: $JAVA_HOME"
+
+      - name: Generate original Aether 3D model
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --break-system-packages trimesh numpy
+          python3 tools/generate_aether.py
+          test -s assets/Aether.glb
 
       - name: Import project and validate scripts
         shell: bash
