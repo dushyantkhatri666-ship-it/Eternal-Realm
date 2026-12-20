@@ -259,7 +259,7 @@ func _build_player() -> void:
 	collision.position.y = 1.32
 	player.add_child(collision)
 
-	var model: PackedScene = load("res://assets/Aether.glb")
+	var model: PackedScene = load("res://assets/Anime_RPG_Hero.glb")
 	if model:
 		var hero := model.instantiate()
 		hero.name = "Aether_Original_3D_Model"
