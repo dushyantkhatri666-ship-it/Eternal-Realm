@@ -1,0 +1,34 @@
+name: Import Meshy Character Assets
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - ".github/workflows/import-meshy-assets.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  import-assets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - name: Download rigged hero and sword combo
+        env:
+          RIGGED_URL: "https://assets.meshy.ai/artifacts/ba/babf2c2a105728e5c4eed4d03ea726646980d3ceda7038aa7011b0bf8908a85e/01a29268-ebb4-7066-9d38-d88fe03b86ac/Meshy_AI_model_20261220_character_mixamo.glb?Expires=1797897600&Signature=cP-e5MnYKblvjo6GP~jxCpAvSC7uzWQhoksOJpRTJCBW20m~MCS2yo7FeGg10OL0igkdo9iP2F8n5MKQCmF8jVeoTlTyHy7hulvXOVrWEDJmzWZavPvLaZhZGVrg-8gV8Ny9Y0DIvFjIFLIYeROpKaZWxCnQVysXBhEFrv86fLXAIFODLOJMSsI3eZsWEqCwOYAqWCEDZ7l3wrWf7hDXGpHqoBqtgH~W69hUNfxuIJ85oaIyqbaH0~aD9bm3j1nomDx1YXXgEoZHRWhNuvK79OqslXSI6cjk~VzksEgplmj1CCZ3bH3DABzD~t2-~IVIRTvVMLvs5E9-1gFaUvJnaw__&Key-Pair-Id=K1VGYTHIYLM9UM"
+          COMBO_URL: "https://assets.meshy.ai/uploads/f8a925f2-ad8a-4deb-a54d-f392f897643d/tasks/01a29267-a6a7-7346-8362-eecfc3b11b73/animations/biped/01a2926a-5518-7761-a259-08a38b29132c/Meshy_AI_model_20261220_animated_mixamo_api_action_merged.glb?Expires=1797897600&Signature=K7xeFv8Na-GnWAxO4JYvyUv0nznsKfs4QUORrFMYjblyaC9u8aiCta67aOsXYKPTMi7rxmKYUonLS6b0hG7YfvepfKV24rdrcpT~7OEZb61dzV1odMozddoQj-GF2O-v0hPhjNTeHL2o4iwju2HTKGElJlj7Da3WYaUEsvzZBoFCxNJTOurW-t3A99aLfqKMdpjRIKrP4AGm2EhnyxbrY73qKJMqy9-oJmhAVEfBFeCsbaIwtbCbTtOyJ28FXa0WStE3npf0shuTSPfi~a~K~N2ZX0Umjp6ehzFw-Jwzlja8Rjg0OcHgMGRBfVdOvHKKBJzqPdE50~r2hmTZ9a3o0A__&Key-Pair-Id=K1VGYTHIYLM9UM"
+        run: |
+          mkdir -p assets
+          curl --fail --location --retry 3 "$RIGGED_URL" --output assets/Aether_Rigged.glb
+          curl --fail --location --retry 3 "$COMBO_URL" --output assets/Aether_Sword_Combo.glb
+          test -s assets/Aether_Rigged.glb
+          test -s assets/Aether_Sword_Combo.glb
+          file assets/*.glb
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/Aether_Rigged.glb assets/Aether_Sword_Combo.glb
+          git commit -m "Add rigged Aether hero and sword combo animation"
+          git push
