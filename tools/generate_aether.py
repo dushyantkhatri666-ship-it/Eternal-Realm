@@ -21,15 +21,15 @@ def add(mesh, name, color, pos=(0,0,0), rot=None):
     mesh.apply_transform(transform)
     scene.add_geometry(mesh, node_name=name+str(len(scene.geometry)), geom_name=name+str(len(scene.geometry)))
 def sph(name,color,pos,scale):
-    mesh=trimesh.creation.icosphere(subdivisions=2,radius=1); mesh.apply_scale(scale); add(mesh,name,color,pos)
+    mesh=trimesh.creation.icosphere(subdivisions=3,radius=1); mesh.apply_scale(scale); add(mesh,name,color,pos)
 def box(name,color,pos,scale):
     add(trimesh.creation.box(extents=scale),name,color,pos)
 def cyl(name,color,pos,radius,height,axis=(0,1,0)):
-    mesh=trimesh.creation.cylinder(radius=radius,height=height,sections=12)
+    mesh=trimesh.creation.cylinder(radius=radius,height=height,sections=20)
     a=np.array([0.,0.,1.]); b=np.array(axis,dtype=float); b/=np.linalg.norm(b)
     mesh.apply_transform(trimesh.geometry.align_vectors(a,b)); add(mesh,name,color,pos)
 def cone(name,color,pos,radius,height,axis=(0,1,0)):
-    mesh=trimesh.creation.cone(radius=radius,height=height,sections=8)
+    mesh=trimesh.creation.cone(radius=radius,height=height,sections=12)
     a=np.array([0.,0.,1.]); b=np.array(axis,dtype=float); b/=np.linalg.norm(b)
     mesh.apply_transform(trimesh.geometry.align_vectors(a,b)); add(mesh,name,color,pos)
 # Aether: black spiky hair, blue-violet eyes, dark blue/white coat, silver armor, blue crystals and cape.
@@ -57,11 +57,6 @@ for x in [-.11,.11]:
     box("blue_eye","blue",(x,2.46,-.245),(.075,.035,.018))
 box("cape_main","coat2",(0,1.22,.25),(.84,1.55,.10)); box("cape_lower","coat",(0,.48,.27),(.95,.48,.09))
 cone("cape_crest","glow",(0,1.42,.315),.16,.42,axis=(0,0,1))
-cyl("sword_grip","black",(.78,1.23,-.20),.055,.38,axis=(.1,1,0))
-box("sword_guard","gold",(.78,1.43,-.20),(.38,.07,.08))
-blade=trimesh.creation.box(extents=(.13,1.25,.045))
-add(blade,"sword_blade","glow",(.88,.78,-.22),rotation_matrix(math.radians(-18),(0,0,1)))
-cone("sword_tip","blue",(1.07,.14,-.22),.075,.25,axis=(.1,-1,0))
 for x,y in [(-.58,1.86),(.58,1.86),(0,1.88)]:
     sph("blue_crystal","blue",(x,y,-.18),(.075,.13,.07))
 import os
