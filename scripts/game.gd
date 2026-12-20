@@ -206,7 +206,9 @@ func _build_world() -> void:
 		var z := -8.0-float(i)*8.5
 		_add_house_collision(Vector3(x,0,z),Vector3(5.4,2.7,5.0))
 		_box(self,Vector3(x,1.35,z),Vector3(5.4,2.7,5.0),Color(0.58,0.43,0.29))
-		_box(self,Vector3(x,2.95,z),Vector3(6.1,0.45,5.8),Color(0.08,0.20,0.38),Vector3(0,0,0))
+		_box(self,Vector3(x-1.35,3.18,z),Vector3(3.35,0.38,6.1),Color(0.08,0.20,0.38),Vector3(0,0,-25))
+		_box(self,Vector3(x+1.35,3.18,z),Vector3(3.35,0.38,6.1),Color(0.08,0.20,0.38),Vector3(0,0,25))
+		_box(self,Vector3(x,3.86,z),Vector3(0.35,0.18,6.2),Color(0.12,0.29,0.52))
 		_box(self,Vector3(x,1.2,z-2.56),Vector3(1.0,1.8,0.12),Color(0.18,0.11,0.08))
 		_box(self,Vector3(x-1.5,1.8,z-2.62),Vector3(0.65,0.65,0.08),Color(0.38,0.72,0.92))
 		_cylinder(self,Vector3(x+2.2,1.1,z-3.0),0.12,1.7,Color(0.24,0.17,0.11))
@@ -269,9 +271,9 @@ func _build_player() -> void:
 	camera_pivot.position = Vector3(0,2.15,0)
 	player.add_child(camera_pivot)
 	camera = Camera3D.new()
-	camera.position = Vector3(0,3.2,8.0)
-	camera.rotation_degrees.x = -17
-	camera.fov = 70
+	camera.position = Vector3(0,2.75,5.6)
+	camera.rotation_degrees.x = -19
+	camera.fov = 64
 	camera.current = true
 	camera_pivot.add_child(camera)
 	camera_pivot.rotation.y = 0.0
