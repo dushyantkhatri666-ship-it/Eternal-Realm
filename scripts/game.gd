@@ -23,50 +23,69 @@ var touch_joystick: VirtualJoystick
 var sword_pivot: Node3D
 var settings_panel: PanelContainer
 var camera_sensitivity := 0.0022
-var move_sensitivity := 0.78
+var move_sensitivity := 1.0
+var camera_touch_index := -1
+var hero_animator: AnimationPlayer
 
 class VirtualJoystick extends Control:
 	signal moved(value: Vector2)
 	var value := Vector2.ZERO
 	var active := false
+	var touch_index := -1
+	const OUTER_RADIUS := 72.0
+	const KNOB_RADIUS := 27.0
+	const DEAD_ZONE := 0.12
 	func _ready() -> void:
-		custom_minimum_size = Vector2(166, 166)
+		custom_minimum_size = Vector2(176, 176)
+		size = Vector2(176, 176)
 		mouse_filter = Control.MOUSE_FILTER_STOP
 		queue_redraw()
 	func _gui_input(event: InputEvent) -> void:
 		if event is InputEventScreenTouch:
-			active = event.pressed
-			if active:
+			if event.pressed and not active:
+				active = true
+				touch_index = event.index
 				_update_value(event.position)
-			else:
-				value = Vector2.ZERO
-				moved.emit(value)
-				queue_redraw()
-		elif event is InputEventScreenDrag:
+			elif not event.pressed and active and event.index == touch_index:
+				_reset()
+		elif event is InputEventScreenDrag and active and event.index == touch_index:
 			_update_value(event.position)
 		elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 			active = event.pressed
 			if active:
 				_update_value(event.position)
 			else:
-				value = Vector2.ZERO
-				moved.emit(value)
-				queue_redraw()
-		elif event is InputEventMouseMotion and active:
+				_reset()
+		elif event is InputEventMouseMotion and active and touch_index == -1:
 			_update_value(event.position)
+	func _reset() -> void:
+		active = false
+		touch_index = -1
+		value = Vector2.ZERO
+		moved.emit(value)
+		queue_redraw()
 	func _update_value(point: Vector2) -> void:
 		var center := size * 0.5
-		value = (point - center) / 54.0
-		if value.length() > 1.0:
-			value = value.normalized()
+		var offset := point - center
+		var distance := offset.length()
+		var raw := offset / OUTER_RADIUS
+		if distance > OUTER_RADIUS:
+			raw = offset.normalized()
+		var magnitude := clampf(raw.length(), 0.0, 1.0)
+		if magnitude < DEAD_ZONE:
+			value = Vector2.ZERO
+		else:
+			var scaled := (magnitude - DEAD_ZONE) / (1.0 - DEAD_ZONE)
+			value = raw.normalized() * scaled
 		moved.emit(value)
 		queue_redraw()
 	func _draw() -> void:
 		var center := size * 0.5
-		draw_circle(center, 72.0, Color(0.025,0.06,0.13,0.56))
-		draw_arc(center, 72.0, 0.0, TAU, 64, Color(0.35,0.72,1.0,0.8), 4.0, true)
-		draw_circle(center + value * 48.0, 27.0, Color(0.18,0.55,0.95,0.92))
-		draw_arc(center + value * 48.0, 27.0, 0.0, TAU, 48, Color(0.8,0.94,1.0), 3.0, true)
+		draw_circle(center, OUTER_RADIUS, Color(0.015,0.045,0.11,0.72))
+		draw_arc(center, OUTER_RADIUS, 0.0, TAU, 72, Color(0.35,0.72,1.0,0.9), 4.0, true)
+		draw_arc(center, OUTER_RADIUS * DEAD_ZONE, 0.0, TAU, 48, Color(0.45,0.65,0.82,0.28), 2.0, true)
+		draw_circle(center + value * (OUTER_RADIUS - KNOB_RADIUS), KNOB_RADIUS, Color(0.12,0.48,0.92,0.98))
+		draw_arc(center + value * (OUTER_RADIUS - KNOB_RADIUS), KNOB_RADIUS, 0.0, TAU, 48, Color(0.82,0.95,1.0), 3.0, true)
 
 func _ready() -> void:
 	_load_settings()
@@ -268,12 +287,16 @@ func _build_player() -> void:
 	collision.position.y = 1.32
 	player.add_child(collision)
 
-	var model: PackedScene = load("res://assets/Anime_RPG_Hero.glb")
+	var model: PackedScene = load("res://assets/Aether_Rigged.glb")
+	if model == null:
+		model = load("res://assets/Anime_RPG_Hero.glb")
 	if model:
 		var hero := model.instantiate() as Node3D
-		hero.name = "Aether_Original_3D_Model"
+		hero.name = "Aether_Rigged_3D_Model"
 		player.add_child(hero)
 		_align_model_feet_to_ground(hero)
+		hero_animator = _find_animation_player(hero)
+		_play_hero_animation(["idle","stand","breathing"])
 	else:
 		_sphere(player,Vector3(0,1.5,0),Vector3(0.45,0.8,0.35),Color(0.08,0.25,0.55))
 
@@ -288,6 +311,27 @@ func _build_player() -> void:
 	camera_pivot.add_child(camera)
 	camera_pivot.rotation.y = 0.0
 	_build_sword()
+
+func _find_animation_player(root: Node) -> AnimationPlayer:
+	if root is AnimationPlayer:
+		return root as AnimationPlayer
+	for child in root.get_children():
+		var found := _find_animation_player(child)
+		if found:
+			return found
+	return null
+
+func _play_hero_animation(preferred_words: Array[String]) -> void:
+	if not is_instance_valid(hero_animator):
+		return
+	var names := hero_animator.get_animation_list()
+	for word in preferred_words:
+		for animation_name in names:
+			if String(animation_name).to_lower().contains(word):
+				hero_animator.play(animation_name)
+				return
+	if not names.is_empty():
+		hero_animator.play(names[0])
 
 func _align_model_feet_to_ground(root: Node3D) -> void:
 	# Calculate the imported GLB's lowest visible point and align it to ground level.
@@ -320,26 +364,71 @@ func _align_model_feet_to_ground(root: Node3D) -> void:
 func _spawn_enemy(pos: Vector3, boss := false) -> void:
 	var enemy := CharacterBody3D.new()
 	enemy.position = pos
-	enemy.set_meta("hp",180 if boss else 55)
+	enemy.set_meta("hp",180 if boss else 70)
 	enemy.set_meta("boss",boss)
 	enemy.set_meta("attack_timer",0.0)
+	enemy.set_meta("phase",randf_range(0.0,TAU))
 	add_child(enemy)
 	var shape := CapsuleShape3D.new()
-	shape.radius = 0.55 if boss else 0.4
-	shape.height = 2.3 if boss else 1.7
+	shape.radius = 0.62 if boss else 0.46
+	shape.height = 2.45 if boss else 1.9
 	var collision := CollisionShape3D.new()
 	collision.shape = shape
 	collision.position.y = shape.height*0.5
 	enemy.add_child(collision)
-	_sphere(enemy,Vector3(0,shape.height*0.55,0),Vector3(0.52,0.85,0.42),Color(0.28,0.035,0.07))
-	_sphere(enemy,Vector3(0,shape.height*0.95,-0.05),Vector3(0.38,0.38,0.34),Color(0.15,0.025,0.045))
-	for x in [-0.18,0.18]:
-		_sphere(enemy,Vector3(x,shape.height*0.98,-0.34),Vector3(0.06,0.045,0.025),Color(1,0.08,0.02))
+	if boss:
+		_build_ashguard_brute(enemy)
+	else:
+		_build_frostfang(enemy)
 	enemies.append(enemy)
 
+func _build_frostfang(enemy: Node3D) -> void:
+	var hide := Color(0.045,0.11,0.19)
+	var armor := Color(0.12,0.31,0.43)
+	var ice := Color(0.22,0.82,1.0)
+	_sphere(enemy,Vector3(0,0.92,0.05),Vector3(0.48,0.43,0.82),hide)
+	_sphere(enemy,Vector3(0,1.25,-0.48),Vector3(0.38,0.36,0.42),armor)
+	_sphere(enemy,Vector3(0,1.32,-0.78),Vector3(0.28,0.22,0.26),hide)
+	for side in [-1.0,1.0]:
+		var leg := _cylinder(enemy,Vector3(side*0.30,0.36,-0.30),0.13,0.68,hide)
+		leg.rotation_degrees.z = side*13.0
+		_sphere(enemy,Vector3(side*0.30,0.10,-0.47),Vector3(0.19,0.11,0.25),armor)
+		var horn := _cylinder(enemy,Vector3(side*0.22,1.72,-0.43),0.085,0.58,ice)
+		horn.rotation_degrees.z = side*28.0
+		_sphere(enemy,Vector3(side*0.15,1.37,-0.99),Vector3(0.055,0.055,0.035),Color(0.15,1.0,1.0))
+	for i in range(4):
+		var spike := _cylinder(enemy,Vector3(0,1.40-float(i)*0.12,0.12+float(i)*0.30),0.10,0.34,ice)
+		spike.rotation_degrees.x = 90
+		spike.rotation_degrees.z = 90
+	_sphere(enemy,Vector3(0,0.95,0.90),Vector3(0.12,0.13,0.65),armor)
+
+func _build_ashguard_brute(enemy: Node3D) -> void:
+	var obsidian := Color(0.075,0.045,0.075)
+	var armor := Color(0.25,0.075,0.09)
+	var lava := Color(1.0,0.22,0.035)
+	_sphere(enemy,Vector3(0,1.35,0),Vector3(0.72,0.78,0.48),obsidian)
+	_sphere(enemy,Vector3(0,2.05,-0.08),Vector3(0.48,0.48,0.42),armor)
+	_sphere(enemy,Vector3(0,2.0,-0.45),Vector3(0.31,0.22,0.10),lava)
+	for side in [-1.0,1.0]:
+		_sphere(enemy,Vector3(side*0.54,1.85,0),Vector3(0.34,0.40,0.40),armor)
+		var arm := _cylinder(enemy,Vector3(side*0.73,1.23,-0.05),0.19,0.86,obsidian)
+		arm.rotation_degrees.z = side*18.0
+		_sphere(enemy,Vector3(side*0.78,0.80,-0.12),Vector3(0.24,0.20,0.25),armor)
+		var leg := _cylinder(enemy,Vector3(side*0.30,0.35,0.02),0.20,0.72,obsidian)
+		leg.rotation_degrees.z = side*5.0
+		var horn := _cylinder(enemy,Vector3(side*0.30,2.48,-0.08),0.13,0.70,armor)
+		horn.rotation_degrees.z = side*25.0
+		_sphere(enemy,Vector3(side*0.16,2.08,-0.51),Vector3(0.07,0.06,0.035),lava)
+	for i in range(3):
+		_box(enemy,Vector3(0,1.20+float(i)*0.22,-0.47),Vector3(0.12,0.09,0.06),lava)
+	_sphere(enemy,Vector3(0,1.52,0.47),Vector3(0.14,0.14,0.52),armor)
+
 func _build_enemies() -> void:
-	for p in [Vector3(-6,0,-13),Vector3(6,0,-19),Vector3(-10,0,-28),Vector3(10,0,-37),Vector3(0,0,-46)]:
-		_spawn_enemy(p)
+	_spawn_enemy(Vector3(-6,0,-13))
+	_spawn_enemy(Vector3(6,0,-19))
+	_spawn_enemy(Vector3(-10,0,-28))
+	_spawn_enemy(Vector3(10,0,-37))
+	_spawn_enemy(Vector3(0,0,-46))
 	_spawn_enemy(Vector3(0,0,-59),true)
 
 func _build_hud() -> void:
@@ -388,8 +477,9 @@ func _build_hud() -> void:
 	controls.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(controls)
 	touch_joystick = VirtualJoystick.new()
-	touch_joystick.position = Vector2(28,-190)
 	touch_joystick.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	touch_joystick.position = Vector2(24,-202)
+	touch_joystick.size = Vector2(176,176)
 	touch_joystick.moved.connect(func(v: Vector2): move_touch = v)
 	controls.add_child(touch_joystick)
 
@@ -422,14 +512,19 @@ func _add_action_button(parent: Control, caption: String, offset: Vector2, color
 	parent.add_child(button)
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventScreenDrag:
-		var width := get_viewport().get_visible_rect().size.x
-		if event.position.x > width*0.38:
-			camera_pivot.rotation.y -= event.relative.x*camera_sensitivity
-			camera.rotation.x = clampf(camera.rotation.x-event.relative.y*camera_sensitivity*0.55,-0.65,-0.08)
+	var viewport_size := get_viewport().get_visible_rect().size
+	if event is InputEventScreenTouch:
+		if event.pressed and event.position.x > viewport_size.x * 0.42 and event.position.y < viewport_size.y * 0.76:
+			camera_touch_index = event.index
+		elif not event.pressed and event.index == camera_touch_index:
+			camera_touch_index = -1
+	elif event is InputEventScreenDrag and event.index == camera_touch_index:
+		var scale_factor := 0.004 * camera_sensitivity
+		camera_pivot.rotation.y -= event.relative.x * scale_factor
+		camera.rotation.x = clampf(camera.rotation.x - event.relative.y * scale_factor * 0.65, -0.72, -0.10)
 	elif event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
-		camera_pivot.rotation.y -= event.relative.x*0.008
-		camera.rotation.x = clampf(camera.rotation.x-event.relative.y*0.004,-0.65,-0.08)
+		camera_pivot.rotation.y -= event.relative.x * 0.006 * camera_sensitivity * 450.0
+		camera.rotation.x = clampf(camera.rotation.x - event.relative.y * 0.004 * camera_sensitivity * 450.0, -0.72, -0.10)
 
 func _physics_process(delta: float) -> void:
 	attack_cooldown=maxf(0.0,attack_cooldown-delta)
@@ -680,13 +775,13 @@ func _build_settings(layer: CanvasLayer) -> void:
 	cam_label.text = "Camera sensitivity"
 	col.add_child(cam_label)
 	var cam_slider := HSlider.new()
-	cam_slider.min_value = 0.0005
-	cam_slider.max_value = 0.006
-	cam_slider.step = 0.0001
+	cam_slider.min_value = 0.5
+	cam_slider.max_value = 2.5
+	cam_slider.step = 0.05
 	cam_slider.value = camera_sensitivity
 	cam_slider.value_changed.connect(func(v: float):
 		camera_sensitivity = v
-		cam_label.text = "Camera sensitivity: %.0f%%" % (v/0.006*100.0)
+		cam_label.text = "Camera sensitivity: %.0f%%" % (v*100.0)
 		_save_settings()
 	)
 	col.add_child(cam_slider)
@@ -694,8 +789,8 @@ func _build_settings(layer: CanvasLayer) -> void:
 	move_label.text = "Joystick sensitivity"
 	col.add_child(move_label)
 	var move_slider := HSlider.new()
-	move_slider.min_value = 0.35
-	move_slider.max_value = 1.35
+	move_slider.min_value = 0.5
+	move_slider.max_value = 1.5
 	move_slider.step = 0.05
 	move_slider.value = move_sensitivity
 	move_slider.value_changed.connect(func(v: float):
@@ -707,8 +802,8 @@ func _build_settings(layer: CanvasLayer) -> void:
 	var reset := Button.new()
 	reset.text = "Reset settings"
 	reset.pressed.connect(func():
-		camera_sensitivity = 0.0022
-		move_sensitivity = 0.78
+		camera_sensitivity = 1.0
+		move_sensitivity = 1.0
 		cam_slider.value = camera_sensitivity
 		move_slider.value = move_sensitivity
 		_save_settings()
@@ -719,8 +814,8 @@ func _build_settings(layer: CanvasLayer) -> void:
 func _load_settings() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load("user://settings.cfg") == OK:
-		camera_sensitivity = clampf(float(cfg.get_value("controls","camera",0.0022)),0.0005,0.006)
-		move_sensitivity = clampf(float(cfg.get_value("controls","joystick",0.78)),0.35,1.35)
+		camera_sensitivity = clampf(float(cfg.get_value("controls","camera",1.0)),0.5,2.5)
+		move_sensitivity = clampf(float(cfg.get_value("controls","joystick",1.0)),0.5,1.5)
 
 func _save_settings() -> void:
 	var cfg := ConfigFile.new()
