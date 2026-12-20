@@ -162,10 +162,11 @@ func _build_world() -> void:
 	var ground := StaticBody3D.new()
 	add_child(ground)
 	var ground_visual := MeshInstance3D.new()
-	var ground_mesh := PlaneMesh.new()
-	ground_mesh.size = Vector2(180,180)
+	var ground_mesh := BoxMesh.new()
+	ground_mesh.size = Vector3(180,0.24,180)
 	ground_visual.mesh = ground_mesh
-	ground_visual.material_override = _mat(Color(0.12,0.30,0.19))
+	ground_visual.position.y = -0.12
+	ground_visual.material_override = _mat(Color(0.16,0.34,0.20))
 	ground.add_child(ground_visual)
 	var ground_collision := CollisionShape3D.new()
 	var ground_shape := BoxShape3D.new()
@@ -199,6 +200,14 @@ func _build_world() -> void:
 	for i in range(5):
 		_box(self,Vector3(19.0+float(i)*2.2,0.06,-70),Vector3(1.5,0.1,6),Color(0.35,0.78,0.92))
 
+	# Large stone entrance arch framing the village road.
+	for side in [-1.0,1.0]:
+		_box(self,Vector3(side*5.1,2.25,-5.0),Vector3(0.85,4.5,0.95),Color(0.42,0.47,0.55))
+		_box(self,Vector3(side*5.1,4.65,-5.0),Vector3(1.35,0.35,1.4),Color(0.20,0.34,0.55))
+		_box(self,Vector3(side*5.1,5.05,-5.0),Vector3(1.05,0.45,1.1),Color(0.55,0.68,0.82))
+		_cylinder(self,Vector3(side*5.1,5.55,-5.0),0.18,0.65,Color(0.22,0.68,1.0))
+	_box(self,Vector3(0,4.55,-5.0),Vector3(9.5,0.65,1.0),Color(0.30,0.39,0.55))
+	_box(self,Vector3(0,4.92,-5.0),Vector3(8.8,0.12,1.1),Color(0.72,0.80,0.91))
 	# Fantasy village with timber houses, blue roofs, lanterns and a gate.
 	for i in range(7):
 		var side := -1.0 if i%2==0 else 1.0
@@ -261,9 +270,10 @@ func _build_player() -> void:
 
 	var model: PackedScene = load("res://assets/Anime_RPG_Hero.glb")
 	if model:
-		var hero := model.instantiate()
+		var hero := model.instantiate() as Node3D
 		hero.name = "Aether_Original_3D_Model"
 		player.add_child(hero)
+		_align_model_feet_to_ground(hero)
 	else:
 		_sphere(player,Vector3(0,1.5,0),Vector3(0.45,0.8,0.35),Color(0.08,0.25,0.55))
 
@@ -278,6 +288,34 @@ func _build_player() -> void:
 	camera_pivot.add_child(camera)
 	camera_pivot.rotation.y = 0.0
 	_build_sword()
+
+func _align_model_feet_to_ground(root: Node3D) -> void:
+	# Calculate the imported GLB's lowest visible point and align it to ground level.
+	var found := false
+	var bounds := AABB()
+	var inverse_root := root.global_transform.affine_inverse()
+	var stack: Array[Node] = [root]
+	while not stack.is_empty():
+		var current: Node = stack.pop_back()
+		if current is MeshInstance3D:
+			var mesh_node := current as MeshInstance3D
+			if mesh_node.mesh:
+				var local_box := mesh_node.get_aabb()
+				var relative := inverse_root * mesh_node.global_transform
+				for ix in range(2):
+					for iy in range(2):
+						for iz in range(2):
+							var corner := local_box.position + Vector3(local_box.size.x * ix, local_box.size.y * iy, local_box.size.z * iz)
+							var point := relative * corner
+							if not found:
+								bounds = AABB(point, Vector3.ZERO)
+								found = true
+							else:
+								bounds = bounds.expand(point)
+		for child in current.get_children():
+			stack.append(child)
+	if found:
+		root.position.y -= bounds.position.y
 
 func _spawn_enemy(pos: Vector3, boss := false) -> void:
 	var enemy := CharacterBody3D.new()
@@ -524,21 +562,34 @@ func _update_hud() -> void:
 
 
 func _add_house_collision(pos: Vector3, dimensions: Vector3) -> void:
+	# Split wall colliders leave an actual doorway in the front wall.
 	var body := StaticBody3D.new()
 	body.name = "HouseSolidCollision"
 	body.position = pos
 	add_child(body)
-	var shape_node := CollisionShape3D.new()
-	var shape := BoxShape3D.new()
-	shape.size = dimensions
-	shape_node.shape = shape
-	shape_node.position.y = dimensions.y * 0.5
-	body.add_child(shape_node)
+	var wall := 0.22
+	var door_width := 1.25
+	var front_z := -dimensions.z * 0.5
+	var segments := [
+		[Vector3(0,dimensions.y*0.5,dimensions.z*0.5),Vector3(dimensions.x,dimensions.y,wall)],
+		[Vector3(-dimensions.x*0.5,dimensions.y*0.5,0),Vector3(wall,dimensions.y,dimensions.z)],
+		[Vector3(dimensions.x*0.5,dimensions.y*0.5,0),Vector3(wall,dimensions.y,dimensions.z)],
+		[Vector3(-(dimensions.x+door_width)*0.25,dimensions.y*0.5,front_z),Vector3((dimensions.x-door_width)*0.5,dimensions.y,wall)],
+		[Vector3((dimensions.x+door_width)*0.25,dimensions.y*0.5,front_z),Vector3((dimensions.x-door_width)*0.5,dimensions.y,wall)]
+	]
+	for segment in segments:
+		var shape_node := CollisionShape3D.new()
+		var shape := BoxShape3D.new()
+		shape.size = segment[1]
+		shape_node.shape = shape
+		shape_node.position = segment[0]
+		body.add_child(shape_node)
 
 func _build_sword() -> void:
 	sword_pivot = Node3D.new()
 	sword_pivot.name = "AzureSwordPivot"
-	sword_pivot.position = Vector3(0.48,1.25,-0.22)
+	sword_pivot.position = Vector3(0.48,1.42,-0.10)
+	sword_pivot.rotation_degrees = Vector3(0,0,-12)
 	player.add_child(sword_pivot)
 	var grip := _cylinder(sword_pivot,Vector3(0,0.0,0),0.055,0.34,Color(0.08,0.10,0.18))
 	grip.rotation_degrees.z = 90
