@@ -26,6 +26,7 @@ var camera_sensitivity := 0.0022
 var move_sensitivity := 1.0
 var camera_touch_index := -1
 var hero_animator: AnimationPlayer
+var hero_animation_state := ""
 
 class VirtualJoystick extends Control:
 	signal moved(value: Vector2)
@@ -328,10 +329,13 @@ func _play_hero_animation(preferred_words: Array[String]) -> void:
 	for word in preferred_words:
 		for animation_name in names:
 			if String(animation_name).to_lower().contains(word):
-				hero_animator.play(animation_name)
+				if hero_animation_state != String(animation_name):
+					hero_animator.play(animation_name)
+					hero_animation_state = String(animation_name)
 				return
-	if not names.is_empty():
+	if not names.is_empty() and hero_animation_state != String(names[0]):
 		hero_animator.play(names[0])
+		hero_animation_state = String(names[0])
 
 func _align_model_feet_to_ground(root: Node3D) -> void:
 	# Calculate the imported GLB's lowest visible point and align it to ground level.
@@ -550,9 +554,11 @@ func _physics_process(delta: float) -> void:
 		player.velocity.x=direction.x*speed
 		player.velocity.z=direction.z*speed
 		player.rotation.y=lerp_angle(player.rotation.y,atan2(-direction.x,-direction.z),delta*10.0)
+		_play_hero_animation(["run","walk"])
 	else:
 		player.velocity.x=move_toward(player.velocity.x,0,SPEED*5*delta)
 		player.velocity.z=move_toward(player.velocity.z,0,SPEED*5*delta)
+		_play_hero_animation(["idle","stand","breathing"])
 	if Input.is_action_just_pressed("jump") and player.is_on_floor():
 		player.velocity.y=8.0
 	if not player.is_on_floor():
@@ -814,8 +820,10 @@ func _build_settings(layer: CanvasLayer) -> void:
 func _load_settings() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load("user://settings.cfg") == OK:
-		camera_sensitivity = clampf(float(cfg.get_value("controls","camera",1.0)),0.5,2.5)
-		move_sensitivity = clampf(float(cfg.get_value("controls","joystick",1.0)),0.5,1.5)
+		var saved_camera := float(cfg.get_value("controls","camera",1.0))
+		var saved_move := float(cfg.get_value("controls","joystick",1.0))
+		camera_sensitivity = 1.0 if saved_camera < 0.1 else clampf(saved_camera,0.5,2.5)
+		move_sensitivity = 1.0 if saved_move < 0.1 else clampf(saved_move,0.5,1.5)
 
 func _save_settings() -> void:
 	var cfg := ConfigFile.new()
