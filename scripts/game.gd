@@ -262,7 +262,6 @@ func _build_player() -> void:
 		var hero := model.instantiate()
 		hero.name = "Aether_Original_3D_Model"
 		player.add_child(hero)
-		hero.rotation.y = PI
 	else:
 		_sphere(player,Vector3(0,1.5,0),Vector3(0.45,0.8,0.35),Color(0.08,0.25,0.55))
 
@@ -447,9 +446,11 @@ func _magic_attack() -> void:
 	mana-=20
 	var target := _nearest_enemy(12.0)
 	if target:
+		_magic_visual(target.global_position)
 		_damage_enemy(target,65)
 		message_label.text="Aether • Thunder Strike!"
 	else:
+		_magic_visual(player.global_position - player.global_basis.z*5.0)
 		message_label.text="Magic energy released!"
 	_update_hud()
 
@@ -505,6 +506,7 @@ func _update_enemies(delta: float) -> void:
 		enemy.move_and_slide()
 		var timer := float(enemy.get_meta("attack_timer"))-delta
 		if distance<=2.1 and timer<=0.0:
+			_enemy_attack_visual(enemy)
 			health=maxi(0,health-(14 if enemy.get_meta("boss") else 6))
 			timer=1.2
 			_update_hud()
@@ -670,3 +672,46 @@ func _save_settings() -> void:
 	cfg.set_value("controls","camera",camera_sensitivity)
 	cfg.set_value("controls","joystick",move_sensitivity)
 	cfg.save("user://settings.cfg")
+
+
+func _magic_visual(target_position: Vector3) -> void:
+	var orb := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.42
+	mesh.height = 0.84
+	orb.mesh = mesh
+	orb.position = target_position + Vector3(0,1.0,0)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.12,0.62,1.0,0.88)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.emission_enabled = true
+	mat.emission = Color(0.04,0.36,1.0)
+	mat.emission_energy_multiplier = 4.0
+	orb.material_override = mat
+	add_child(orb)
+	var tw := create_tween()
+	tw.tween_property(orb,"scale",Vector3(2.4,2.4,2.4),0.24)
+	tw.parallel().tween_property(orb,"position",orb.position+Vector3(0,1.0,0),0.24)
+	tw.tween_callback(orb.queue_free)
+
+func _enemy_attack_visual(enemy: CharacterBody3D) -> void:
+	var arc := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radius = 1.0
+	mesh.height = 0.18
+	arc.mesh = mesh
+	arc.scale = Vector3(0.85,0.07,0.10)
+	arc.position = enemy.global_position + Vector3(0,1.15,0) + (player.global_position-enemy.global_position).normalized()*0.85
+	arc.look_at(player.global_position+Vector3(0,1,0),Vector3.UP)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(1.0,0.12,0.08,0.9)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.emission_enabled = true
+	mat.emission = Color(1.0,0.03,0.01)
+	mat.emission_energy_multiplier = 2.5
+	arc.material_override = mat
+	add_child(arc)
+	var tw := create_tween()
+	tw.tween_property(arc,"scale",Vector3(1.6,0.01,0.05),0.2)
+	tw.tween_callback(arc.queue_free)
