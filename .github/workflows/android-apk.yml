@@ -65,7 +65,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p build
-          godot --headless --path . --export-debug "Android" build/EternalRealm-debug.apk
+          set -o pipefail
+          godot --headless --verbose --path . --export-debug "Android" build/EternalRealm-debug.apk 2>&1 | tee export.log
           test -s build/EternalRealm-debug.apk
 
       - name: Upload APK
